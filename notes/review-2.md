@@ -27,3 +27,49 @@
 - `check.py all`은 돌리지 않았다. 이 리뷰는 문제 2 검사만 한 번 돌린다. 배너 템플릿은 모든 화면이 쓰는 공용 파일이므로, 문제 1·3의 테스트 결과는 전체 검사로 따로 확인해야 한다.
 - 브라우저로 화면을 직접 보지는 않았다.
 - 검사를 돌리면서 도구가 `harness/results/2/measure-after.json`을 저장했다. 그 밖에 내가 직접 만들거나 고친 파일은 없다.
+
+---
+
+# 두 번째 리뷰 — code-review (2026-12-17)
+
+결론: 문제 2 수정은 명세와 규칙을 지켰다. 필수 수정 0개 · 참고 1개(Standards 1 · Spec 0).
+
+범위: `git diff baseline-2...fixed-2`, 커밋 1개(`3a97858 문제 2 수정`)
+
+## Standards
+
+| 구분 | 파일:줄 | 무엇이 문제인가 | 고칠 방법 |
+|---|---|---|---|
+| 참고 | `notes/FEATURE_MAP.md` 「문제 2」의 F-PRICING-001 · 003 · 008 · 009 행 | 새로 생긴 실행 경로가 일부 행에 빠졌다. CLAUDE.md 「매핑 유지」: "수정이 생길 때마다 기능에 따른 코드와 테스트의 매핑 구조를 추적해서 … 항상 업데이트". 001 · 003 · 008의 테스트는 골드 금액도 확인하므로 `member.py:discount_rate`와 `bakery/settings.py:MEMBER_DISCOUNT_RATES`를 실행하는데 행에는 `member_price`만 있다. 009(일반 등급 배너 없음)는 `header_extra.html:1`의 `{% load member %}` 때문에 `member.py`를 불러오는데 행에 없다. 두 파일 모두 「공용 코드」 표에 있어 바뀌면 전부 돌리므로, 지금 테스트가 누락되지는 않는다. | 001 · 003 · 008 행에 `discount_rate(공용)`과 `MEMBER_DISCOUNT_RATES(공용)`, 009 행에 `catalog/templatetags/member.py(공용)`를 더한다. 급하지 않다. |
+
+smell baseline: 새로 생긴 smell로 지적할 것은 없다.
+- Duplicated Code: 네 곳에 있던 회원가 계산이 `member.py:21-26` 한 곳으로 모여 오히려 줄었다.
+- 뷰가 템플릿 필터 모듈을 가져다 쓰는 것(`catalog/shop_views.py:7`)은 검증 기준 「원인 분석 추천안」이 대안과 비교해 고른 방법이라 지적하지 않는다.
+- `discount_rate`는 얇은 함수지만 배너와 계산이 함께 쓴다. 설정 참조를 1곳으로 두는 데 필요하므로 Middle Man이 아니다.
+
+## Spec
+
+| 구분 | 파일:줄 | 무엇이 문제인가 | 고칠 방법 |
+|---|---|---|---|
+| 없음 | - | 빠진 요구 · 요청하지 않은 동작 · 잘못 구현한 요구를 찾지 못했다 | - |
+
+조항별로 대조한 근거(`fixed-2` 기준)
+- P1 "일반 등급은 모든 화면에서 정가를 쓴다": `member.py:23-24`가 정가를 그대로 돌려준다. 4,355원도 4,355원이다.
+- P2 "10원 미만 버림 … 모두 같은 값": 목록(`product_list.html:22`) · 상세(`shop_views.py:17`) · 장바구니(`:63`) · 주문(`:82`)이 같은 `member_price`를 쓴다. 정수 계산이라 10% · 15%에서 부동소수점 오차가 없다.
+- P3: 줄 금액과 합계를 그 단가로 계산한다(`shop_views.py:64-65`, `:83-86`).
+- P4: 배너(`header_extra.html:11`)와 회원가 계산(`member.py:25`)이 같은 `discount_rate`를 쓴다.
+- 제약 1 · 2: 설정을 읽는 곳은 `member.py:17` 한 곳이다. 뷰 · 템플릿에 할인율 숫자나 끝자리 처리가 없다.
+- 제약 3: `bakery/settings.py`는 바뀌지 않았다(gold 10 그대로).
+- 제약 4: 금액 형식과 화면 구성은 그대로다. 바뀐 템플릿은 배너 숫자와 `{% load %}`뿐이다.
+- 이미 한 주문(P5): `order_complete`는 저장된 금액을 읽으므로 할인율을 바꿔도 그대로다.
+
+## 확인한 것 / 확인하지 못한 것
+
+확인한 것
+- 바뀐 앱 파일 3개(`catalog/shop_views.py` · `catalog/templatetags/member.py` · `templates/partials/header_extra.html`)가 확정한 「수정 파일」과 같다. 그 밖에는 `notes/` 2개만 바뀌었다. 테스트 · 검증 도구 · 검증 기준 · 설정은 바뀌지 않았다.
+- `check.py 2` 출력: `[회귀 테스트] 6개 중 6개 통과` · `[재현 테스트] 3개 중 3개 통과` · `[그 밖의 테스트] test_2_ids.py — 1개 중 1개 통과`. HEAD에서 돌렸다. `fixed-2` 뒤에 바뀐 파일은 `reservations/views.py`와 `notes/review-3.md`뿐이라 문제 2 코드는 같다.
+- `notes/review-2.md`는 내용을 읽지 않았다.
+
+확인하지 못한 것
+- 브라우저로 실제 화면을 열어 보지 않았다. 화면 값은 테스트 출력과 코드로만 확인했다.
+- `--label after`의 `[범위]` 줄과 뮤테이션은 돌리지 않았다. 범위는 git diff로 직접 대조했다.
